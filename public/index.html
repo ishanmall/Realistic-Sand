@@ -1,0 +1,2399 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Sahara — Aeolian Physics, Mineral Optics, Chemistry & Bio-Crust</title>
+<style>
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #140d07;
+  color: #fff3e2;
+  font: 12.5px/1.35 system-ui, -apple-system, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+}
+
+canvas:active {
+  cursor: grabbing;
+}
+
+#ui {
+  position: fixed;
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: center;
+  padding: 8px 12px;
+  background: rgba(20, 12, 6, 0.64);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 224, 185, 0.16);
+  border-radius: 10px;
+  text-shadow: 0 1px 2px #000;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+#ui.ui-hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(14px);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: rgba(255, 232, 200, 0.1);
+  border: 1px solid rgba(255, 220, 175, 0.26);
+  border-radius: 6px;
+  padding: 4px 9px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+button:hover {
+  background: rgba(255, 232, 200, 0.22);
+}
+
+button:active {
+  transform: translateY(1px);
+}
+
+#reset {
+  background: rgba(215, 72, 52, 0.36);
+  border-color: rgba(255, 145, 120, 0.48);
+}
+
+#reset:hover {
+  background: rgba(215, 72, 52, 0.56);
+}
+
+#autohide.active {
+  background: rgba(235, 168, 78, 0.34);
+  border-color: rgba(255, 204, 128, 0.62);
+}
+
+label {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  white-space: nowrap;
+}
+
+input[type=range] {
+  width: 66px;
+  accent-color: #f4b15e;
+}
+
+input[type=checkbox] {
+  accent-color: #f4b15e;
+}
+
+#info {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.92;
+  font-size: 11.5px;
+}
+
+details {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  max-width: min(470px, calc(100% - 20px));
+  max-height: 58%;
+  overflow: auto;
+  background: rgba(20, 12, 6, 0.74);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 224, 185, 0.16);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 11.5px;
+  transition: opacity 0.35s ease;
+}
+
+details.ui-hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+summary {
+  cursor: pointer;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+}
+
+details p {
+  margin: 4px 0;
+  opacity: 0.92;
+}
+
+details b {
+  color: #ffc57a;
+}
+
+@media (max-width: 720px) {
+  #ui {
+    gap: 5px 7px;
+    padding: 6px 8px;
+    font-size: 11.5px;
+  }
+
+  input[type=range] {
+    width: 52px;
+  }
+
+  button {
+    padding: 3px 7px;
+  }
+
+  #info {
+    width: 100%;
+    margin-left: 0;
+  }
+}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui">
+<button data-h="7.6">Morning</button>
+<button data-h="13.0">Noon</button>
+<button data-h="17.55">Sunset</button>
+<button data-h="0.5">Midnight</button>
+<button id="autohide" class="active">Auto Hide: On</button>
+<button id="reset">Reset</button>
+<label>Time <input id="hour" type="range" min="0" max="24" step="0.05" value="16.6"></label>
+<label>Wind <input id="wind" type="range" min="2" max="24" step="0.5" value="9.5"></label>
+<label>Grain <input id="grain" type="range" min="100" max="600" step="10" value="240"></label>
+<label>Iron <input id="iron" type="range" min="0" max="6" step="0.1" value="2.8"></label>
+<label>Moisture <input id="moist" type="range" min="0" max="1" step="0.02" value="0.04"></label>
+<label><input id="haboob" type="checkbox"> Haboob</label>
+<label><input id="walk" type="checkbox"> Auto walk</label>
+<label><input id="pol" type="checkbox"> Polarizer</label>
+<label><input id="mirage" type="checkbox" checked> Mirage</label>
+<label><input id="bio" type="checkbox" checked> Biocrust</label>
+<label><input id="snd" type="checkbox"> Audio</label>
+<span id="info"></span>
+</div>
+<script>
+(() => {
+  const canvas = document.getElementById("c");
+  const gl = canvas.getContext("webgl2", {
+    antialias: false,
+    alpha: false,
+    depth: true,
+    powerPreference: "high-performance"
+  });
+
+  if (!gl) {
+    document.body.innerHTML = "<p style='padding:20px'>WebGL2 required.</p>";
+    return;
+  }
+
+  const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || innerWidth < 768;
+  const extCBF = gl.getExtension("EXT_color_buffer_float");
+  const extCBH = gl.getExtension("EXT_color_buffer_half_float");
+  gl.getExtension("OES_texture_float_linear");
+  const extAniso =
+    gl.getExtension("EXT_texture_filter_anisotropic") ||
+    gl.getExtension("WEBKIT_EXT_texture_filter_anisotropic");
+  const MAX_ANISO = extAniso
+    ? Math.min(8, gl.getParameter(extAniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT))
+    : 1;
+
+  function testHalfRenderable() {
+    if (!extCBF && !extCBH) {
+      return false;
+    }
+    const tex = gl.createTexture();
+    const fb = gl.createFramebuffer();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, 2, 2, 0, gl.RGBA, gl.HALF_FLOAT, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(fb);
+    gl.deleteTexture(tex);
+    return ok;
+  }
+
+  if (!testHalfRenderable()) {
+    document.body.innerHTML = "<p style='padding:20px'>Half-float WebGL2 render targets required.</p>";
+    return;
+  }
+
+  const G = 9.81;
+  const RHO_P = 2650.0;
+  const RHO_A = 1.18;
+  const TILE_N = 512;
+  const TILE_SIZE = 768.0;
+  const SIM_N = isMobile ? 256 : 512;
+  const PATCH = 36.0;
+  const TEXEL_M = PATCH / SIM_N;
+  const SAND_SEG = isMobile ? 192 : 300;
+  const SHADOW_STEPS = isMobile ? 22 : 32;
+  const SALT_N = isMobile ? 24000 : 56000;
+  const DUST_N = isMobile ? 2600 : 6400;
+  const BLV = 5;
+
+  const $ = id => document.getElementById(id);
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smoothstep = (e0, e1, x) => {
+    const t = clamp((x - e0) / (e1 - e0), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+
+  function compileShader(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      console.error(gl.getShaderInfoLog(sh), src);
+    }
+    return sh;
+  }
+
+  function makeProgram(vsSrc, fsSrc) {
+    const p = gl.createProgram();
+    gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      console.error(gl.getProgramInfoLog(p));
+    }
+    const u = {};
+    const count = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+    for (let i = 0; i < count; i++) {
+      const name = gl.getActiveUniform(p, i).name;
+      u[name.replace(/\[0\]$/, "")] = gl.getUniformLocation(p, name);
+    }
+    return { p, u };
+  }
+
+  function makeTexture(w, h, fmt, filter, wrap, mip = false, aniso = false) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    const isF32 = fmt === gl.RGBA32F;
+    const isHalf = fmt === gl.RGBA16F;
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      fmt,
+      w,
+      h,
+      0,
+      gl.RGBA,
+      isF32 ? gl.FLOAT : isHalf ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE,
+      null
+    );
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+    if (mip) {
+      gl.generateMipmap(gl.TEXTURE_2D);
+    }
+    if (aniso && extAniso) {
+      gl.texParameterf(gl.TEXTURE_2D, extAniso.TEXTURE_MAX_ANISOTROPY_EXT, MAX_ANISO);
+    }
+    return tex;
+  }
+
+  function makeFBO(w, h, fmt = gl.RGBA16F, withDepth = false, wrap = gl.CLAMP_TO_EDGE, mip = false) {
+    const tex = makeTexture(w, h, fmt, gl.LINEAR, wrap, mip, false);
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    let rb = null;
+    if (withDepth) {
+      rb = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return { fb, tex, rb, w, h };
+  }
+
+  function freeFBO(o) {
+    if (!o) {
+      return;
+    }
+    gl.deleteTexture(o.tex);
+    gl.deleteFramebuffer(o.fb);
+    if (o.rb) {
+      gl.deleteRenderbuffer(o.rb);
+    }
+  }
+
+  const COMMON_GLSL = `
+precision highp float;
+
+const float PI = 3.14159265359;
+const vec3 BR = vec3(0.038, 0.094, 0.235);
+
+uniform vec3 uSun;
+uniform vec3 uMoon;
+uniform vec3 uCamPos;
+uniform vec3 uAlbedoLight;
+uniform vec3 uAlbedoDark;
+uniform vec3 uDustTint;
+uniform float uTime;
+uniform float uHaboob;
+uniform float uFlash;
+uniform float uFlux;
+uniform float uTurb;
+uniform float uPolarize;
+uniform float uMirageOn;
+uniform float uMirageStr;
+uniform float uBioOn;
+uniform float uMoisture;
+uniform float uWind;
+uniform float uSunFlat;
+uniform vec2 uWindDir;
+
+float airmass(float y) {
+  float h = degrees(asin(clamp(y, 0.0, 1.0)));
+  return 1.0 / (sin(radians(h)) + 0.50572 * pow(max(h + 6.07995, 0.1), -1.6364));
+}
+
+vec3 sunColor() {
+  vec3 bm = vec3(0.65, 0.96, 1.38) * uTurb;
+  vec3 ext = exp(-(BR + bm + vec3(0.008, 0.022, 0.002)) * airmass(uSun.y));
+  return ext * smoothstep(-0.035, 0.055, uSun.y) * (1.0 - 0.72 * uHaboob);
+}
+
+vec3 moonColor() {
+  return vec3(0.56, 0.68, 0.94)
+    * 0.24
+    * smoothstep(-0.03, 0.12, uMoon.y)
+    * (1.0 - smoothstep(-0.12, 0.05, uSun.y))
+    * (1.0 - 0.75 * uHaboob);
+}
+
+float hash(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+
+float noise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+    f.y
+  );
+}
+
+float fbm(vec2 p) {
+  float v = 0.0;
+  float a = 0.5;
+  for (int i = 0; i < 5; i++) {
+    v += a * noise(p);
+    p = mat2(1.6, 1.2, -1.2, 1.6) * p;
+    a *= 0.5;
+  }
+  return v;
+}
+
+vec3 clearSky(vec3 d) {
+  vec3 bm = vec3(0.65, 0.96, 1.38) * uTurb;
+  float mu = dot(d, uSun);
+  float g = 0.74;
+  float pr = 3.0 / (16.0 * PI) * (1.0 + mu * mu);
+  float pm = (1.0 - g * g) / (4.0 * PI * pow(max(1.0 + g * g - 2.0 * g * mu, 0.001), 1.5));
+  vec3 T = exp(-(BR + bm + vec3(0.012, 0.028, 0.001)) * airmass(uSun.y));
+  vec3 scat = (BR * pr + bm * pm) / (BR + bm);
+  vec3 c = scat * (1.0 - exp(-(BR + bm) * airmass(max(d.y, 0.0)))) * T * 16.0 * smoothstep(-0.18, 0.08, uSun.y);
+
+  float dustBand = exp(-max(d.y, 0.0) * mix(7.5, 2.2, uHaboob));
+  vec3 sunC = sunColor();
+  vec3 desertDust = uDustTint * (0.14 + 0.95 * sunC) * smoothstep(-0.12, 0.08, uSun.y);
+  c = mix(c, desertDust * 1.15, dustBand * clamp(0.32 + 0.45 * uFlux + 0.55 * uHaboob, 0.0, 0.95));
+
+  float sunsetGlow = pow(max(mu, 0.0), 3.2) * dustBand * (1.0 - smoothstep(0.04, 0.42, uSun.y));
+  c += vec3(0.68, 0.22, 0.04) * sunsetGlow * smoothstep(-0.08, 0.06, uSun.y);
+
+  float polBand = (1.0 - mu * mu) * uPolarize * smoothstep(0.0, 0.5, d.y);
+  c *= 1.0 - 0.34 * polBand * smoothstep(-0.05, 0.15, uSun.y);
+
+  c += mix(vec3(0.016, 0.026, 0.054), vec3(0.002, 0.005, 0.015), sqrt(max(d.y, 0.0)))
+    * (1.0 - smoothstep(-0.14, 0.05, uSun.y));
+  c += moonColor() * pow(max(dot(d, uMoon), 0.0), 32.0) * 0.35;
+
+  vec3 haboobWall = uDustTint * (0.12 + 0.92 * smoothstep(-0.1, 0.28, uSun.y)) * vec3(1.05, 0.84, 0.62);
+  return mix(c, haboobWall, uHaboob * 0.84) + vec3(0.85, 0.72, 0.58) * uFlash;
+}
+
+vec4 clouds(vec3 d) {
+  if (d.y <= 0.0) {
+    return vec4(0.0);
+  }
+  vec2 p = d.xz / (d.y + 0.11) * 1.05 + uTime * uWindDir * (0.003 + 0.00045 * uWind);
+  float wisp = fbm(p * vec2(1.4, 0.75) + 0.45 * fbm(p * 2.1));
+  float dens = smoothstep(0.60 - 0.28 * uHaboob, 0.88 - 0.22 * uHaboob, wisp);
+  vec3 L = uSun.y > -0.05 ? uSun : uMoon;
+  float shade = smoothstep(0.45, 0.85, fbm(p + L.xz * 0.16));
+  float fwd = pow(max(dot(d, L), 0.0), 8.0);
+  vec3 base = clearSky(vec3(0.0, 1.0, 0.0)) * 0.85
+    + (sunColor() + moonColor() * 0.2) * exp(-1.8 * shade) * (1.2 + 2.2 * fwd);
+  vec3 dustCloud = mix(base, uDustTint * (0.25 + 1.1 * sunColor()), uHaboob * 0.85);
+  return vec4(dustCloud, dens * smoothstep(0.01, 0.16, d.y) * mix(0.52, 0.95, uHaboob));
+}
+
+vec3 sky(vec3 d) {
+  vec4 cl = clouds(d);
+  return mix(clearSky(d), cl.rgb, cl.a);
+}
+`;
+
+  const FSQ_VS = `#version 300 es
+out vec2 vUv;
+
+void main() {
+  vec2 p = vec2((gl_VertexID == 1) ? 3.0 : -1.0, (gl_VertexID == 2) ? 3.0 : -1.0);
+  vUv = p * 0.5 + 0.5;
+  gl_Position = vec4(p, 0.0, 1.0);
+}
+`;
+
+  const FOOT_FS = `#version 300 es
+precision highp float;
+
+uniform sampler2D uIn;
+uniform vec2 uShift;
+uniform vec4 uStamp[8];
+uniform vec4 uStampMeta[8];
+uniform int uStampCount;
+uniform float uDiffuse;
+uniform float uTanRepose;
+uniform vec2 uAdvect;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+vec4 sampleClamped(vec2 uv) {
+  if (uv.x < 0.004 || uv.x > 0.996 || uv.y < 0.004 || uv.y > 0.996) {
+    return vec4(0.0);
+  }
+  return texture(uIn, uv);
+}
+
+void main() {
+  const float d = 1.0 / ${SIM_N}.0;
+  const float dxM = ${TEXEL_M.toFixed(5)};
+  vec2 baseUv = vUv + uShift - uAdvect;
+  vec4 s = sampleClamped(baseUv);
+  float hC = s.r;
+  float hL = sampleClamped(baseUv + vec2(-d, 0.0)).r;
+  float hR = sampleClamped(baseUv + vec2(d, 0.0)).r;
+  float hD = sampleClamped(baseUv + vec2(0.0, -d)).r;
+  float hU = sampleClamped(baseUv + vec2(0.0, d)).r;
+
+  float lap = (hL + hR + hD + hU) - 4.0 * hC;
+  float maxDiff = uTanRepose * dxM;
+  float slump = 0.0;
+  float dL = hL - hC;
+  float dR = hR - hC;
+  float dD = hD - hC;
+  float dU = hU - hC;
+  slump += sign(dL) * max(abs(dL) - maxDiff, 0.0);
+  slump += sign(dR) * max(abs(dR) - maxDiff, 0.0);
+  slump += sign(dD) * max(abs(dD) - maxDiff, 0.0);
+  slump += sign(dU) * max(abs(dU) - maxDiff, 0.0);
+
+  float h = hC + uDiffuse * lap + 0.18 * slump;
+  h *= 1.0 - min(uDiffuse * 0.035, 0.015);
+  float fresh = s.g * (1.0 - min(0.0008 + uDiffuse * 0.04, 0.02));
+
+  for (int i = 0; i < 8; i++) {
+    if (i >= uStampCount) {
+      break;
+    }
+    vec4 st = uStamp[i];
+    vec4 mt = uStampMeta[i];
+    vec2 rel = vUv - st.xy;
+    vec2 rot = vec2(rel.x * mt.x + rel.y * mt.y, -rel.x * mt.y + rel.y * mt.x);
+    rot.x /= max(mt.z, 0.25);
+    float dist = length(rot) / max(st.z, 1e-4);
+    if (dist < 1.85) {
+      float core = exp(-pow(dist * 1.15, 4.0));
+      float rim = exp(-pow((dist - 1.18) / 0.34, 2.0)) * mt.w;
+      float delta = (-core + rim) * st.w;
+      h = clamp(h + delta, -0.32, 0.18);
+      fresh = clamp(fresh + max(core, rim * 0.75) * 0.85, 0.0, 1.0);
+    }
+  }
+
+  float rMask = smoothstep(0.49, 0.34, length(vUv - 0.5));
+  fragColor = vec4(h * rMask, fresh * rMask, s.b, s.a);
+}
+`;
+
+  const FOOT_NORM_FS = `#version 300 es
+precision highp float;
+
+uniform sampler2D uIn;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+void main() {
+  const float d = 1.0 / ${SIM_N}.0;
+  const float e = ${(2.0 * TEXEL_M).toFixed(5)};
+  vec4 s = texture(uIn, vUv);
+  float hL = texture(uIn, vUv + vec2(-d, 0.0)).r;
+  float hR = texture(uIn, vUv + vec2(d, 0.0)).r;
+  float hD = texture(uIn, vUv + vec2(0.0, -d)).r;
+  float hU = texture(uIn, vUv + vec2(0.0, d)).r;
+  s.b = (hR - hL) / e;
+  s.a = (hU - hD) / e;
+  fragColor = s;
+}
+`;
+
+  const SKY_FS = `#version 300 es
+${COMMON_GLSL}
+
+uniform vec3 uFwd;
+uniform vec3 uRight;
+uniform vec3 uUp;
+uniform float uTanHalf;
+uniform float uAspect;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+void main() {
+  vec2 ndc = vUv * 2.0 - 1.0;
+  vec3 d = normalize(uFwd + uRight * (ndc.x * uAspect * uTanHalf) + uUp * (ndc.y * uTanHalf));
+  vec3 c = clearSky(d);
+
+  float night = 1.0 - smoothstep(-0.15, 0.02, uSun.y);
+  vec2 g = vec2(atan(d.z, d.x), asin(clamp(d.y, -1.0, 1.0))) * 220.0;
+  float tw = 0.72 + 0.28 * sin(uTime * 3.5 + hash(floor(g)) * 40.0);
+  float star = step(0.9958, hash(floor(g)))
+    * (1.0 - smoothstep(0.1, 0.42, length(fract(g) - 0.5)))
+    * tw;
+  c += star * night * (1.0 - uHaboob) * smoothstep(0.02, 0.2, d.y) * 1.35;
+
+  float sd = dot(d, uSun);
+  float aureole = pow(max(sd, 0.0), 140.0) * 1.15 + pow(max(sd, 0.0), 1400.0) * 2.5;
+  c += sunColor() * aureole * (1.0 - 0.8 * uHaboob);
+
+  if (sd > 0.99 && uSun.y > -0.06) {
+    vec3 sRef = abs(uSun.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    vec3 sRight = normalize(cross(sRef, uSun));
+    vec3 sUp = cross(uSun, sRight);
+    float sRad = 0.0155 * (1.0 + 0.22 * smoothstep(0.16, 0.0, max(uSun.y, 0.0)));
+    vec2 sp = vec2(dot(d, sRight), dot(d, sUp) / max(uSunFlat, 0.7)) / sRad;
+    float sr = length(sp);
+    float sEdge = smoothstep(1.03, 0.95, sr);
+    if (sEdge > 0.001) {
+      float mu = sqrt(max(1.0 - min(sr * sr, 1.0), 0.0));
+      float om = 1.0 - mu;
+      vec3 limb = max(vec3(1.0) - vec3(0.42, 0.54, 0.68) * om - vec3(0.22, 0.24, 0.20) * om * om, vec3(0.2));
+      float gran = 0.92 + 0.08 * fbm(sp * 9.0 + vec2(uTime * 0.06, -uTime * 0.04));
+      vec3 sCol = sunColor() * limb * gran * 46.0 * smoothstep(-0.06, 0.02, uSun.y) * (1.0 - 0.85 * uHaboob);
+      c = mix(c, c + sCol, sEdge);
+    }
+  }
+
+  float md = dot(d, uMoon);
+  if (md > 0.99 && uMoon.y > -0.04 && night > 0.01) {
+    vec3 mRef = abs(uMoon.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    vec3 mRight = normalize(cross(mRef, uMoon));
+    vec3 mUp = cross(uMoon, mRight);
+    float mRad = 0.0135;
+    vec2 mp = vec2(dot(d, mRight), dot(d, mUp)) / mRad;
+    float mr = length(mp);
+    float mEdge = smoothstep(1.04, 0.94, mr);
+    if (mEdge > 0.001) {
+      float mz = sqrt(max(1.0 - min(mr * mr, 1.0), 0.0));
+      vec3 mn = normalize(mRight * mp.x + mUp * mp.y - uMoon * mz);
+      vec3 mv = -d;
+      vec3 ml = normalize(mix(uSun, normalize(mv + vec3(0.28, 0.16, 0.12)), 0.35));
+      float nl = max(dot(mn, ml), 0.0);
+      float nv = max(dot(mn, mv), 0.05);
+      float lommel = nl / max(nl + nv, 0.08);
+      vec2 mUv = mp * 2.4 + vec2(1.7, -0.8);
+      float maria = smoothstep(0.42, 0.68, fbm(mUv));
+      float detail = 0.82 + 0.18 * fbm(mUv * 4.5 + 3.2);
+      vec3 alb = mix(vec3(0.78, 0.78, 0.74), vec3(0.36, 0.38, 0.41), maria) * detail;
+      vec3 ext = exp(-(BR + vec3(0.65, 0.96, 1.38) * uTurb) * airmass(max(uMoon.y, 0.02)));
+      vec3 mCol = alb * (vec3(1.12, 1.15, 1.20) * lommel * 2.1 + vec3(0.04, 0.07, 0.12)) * ext;
+      float mVis = mEdge * night * smoothstep(-0.04, 0.02, uMoon.y) * (1.0 - 0.88 * uHaboob);
+      c = mix(c, mCol, mVis);
+    }
+  }
+
+  vec4 cl = clouds(d);
+  fragColor = vec4(mix(c, cl.rgb, cl.a), 1.0);
+}
+`;
+
+  const SAND_VS = `#version 300 es
+precision highp float;
+
+layout(location = 0) in vec3 aPos;
+
+uniform mat4 uVP;
+uniform sampler2D uDune;
+uniform sampler2D uFoot;
+uniform vec2 uCenter;
+uniform vec2 uFootOrigin;
+
+out vec3 vW;
+out vec2 vP;
+
+vec4 bsplineDune(vec2 uv) {
+  const float sz = ${TILE_N}.0;
+  vec2 st = uv * sz - 0.5;
+  vec2 f = fract(st);
+  vec2 f2 = f * f;
+  vec2 f3 = f2 * f;
+  vec2 w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0;
+  vec2 w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
+  vec2 w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0;
+  vec2 w3 = f3 / 6.0;
+  vec2 g0 = w0 + w1;
+  vec2 g1 = w2 + w3;
+  vec2 h0 = (1.0 - w1 / g0 + f) / sz;
+  vec2 h1 = (1.0 + w3 / g1 - f) / sz;
+  vec4 a = textureLod(uDune, vec2(uv.x - h0.x, uv.y - h0.y), 0.0);
+  vec4 b = textureLod(uDune, vec2(uv.x + h1.x, uv.y - h0.y), 0.0);
+  vec4 c = textureLod(uDune, vec2(uv.x - h0.x, uv.y + h1.y), 0.0);
+  vec4 d = textureLod(uDune, vec2(uv.x + h1.x, uv.y + h1.y), 0.0);
+  return g0.y * (g0.x * a + g1.x * b) + g1.y * (g0.x * c + g1.x * d);
+}
+
+void main() {
+  vec2 p = aPos.xz + uCenter;
+  vP = p;
+  float r = length(aPos.xz);
+  float h = bsplineDune(p / ${TILE_SIZE.toFixed(1)}).r;
+
+  vec2 fu = (p - uFootOrigin) / ${PATCH.toFixed(1)} + 0.5;
+  if (fu.x > 0.0 && fu.x < 1.0 && fu.y > 0.0 && fu.y < 1.0) {
+    float rm = smoothstep(0.47, 0.30, length(fu - 0.5));
+    h += textureLod(uFoot, fu, 0.0).r * rm;
+  }
+
+  vec3 q = vec3(p.x, h - r * r / (2.0 * 6371000.0), p.y);
+  vW = q;
+  gl_Position = uVP * vec4(q, 1.0);
+}
+`;
+
+  const SAND_FS = `#version 300 es
+${COMMON_GLSL}
+
+uniform sampler2D uDune;
+uniform sampler2D uFoot;
+uniform vec2 uFootOrigin;
+uniform float uDrift;
+uniform float uRippleK;
+uniform float uRoughSig;
+uniform float uGrainScale;
+uniform float uCrustStr;
+
+in vec3 vW;
+in vec2 vP;
+out vec4 fragColor;
+
+vec4 bsplineDune(vec2 uv) {
+  const float sz = ${TILE_N}.0;
+  vec2 st = uv * sz - 0.5;
+  vec2 f = fract(st);
+  vec2 f2 = f * f;
+  vec2 f3 = f2 * f;
+  vec2 w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0;
+  vec2 w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
+  vec2 w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0;
+  vec2 w3 = f3 / 6.0;
+  vec2 g0 = w0 + w1;
+  vec2 g1 = w2 + w3;
+  vec2 h0 = (1.0 - w1 / g0 + f) / sz;
+  vec2 h1 = (1.0 + w3 / g1 - f) / sz;
+  vec4 a = texture(uDune, vec2(uv.x - h0.x, uv.y - h0.y));
+  vec4 b = texture(uDune, vec2(uv.x + h1.x, uv.y - h0.y));
+  vec4 c = texture(uDune, vec2(uv.x - h0.x, uv.y + h1.y));
+  vec4 d = texture(uDune, vec2(uv.x + h1.x, uv.y + h1.y));
+  return g0.y * (g0.x * a + g1.x * b) + g1.y * (g0.x * c + g1.x * d);
+}
+
+vec2 fresnelQuartz(float cosI) {
+  const float eta = 1.544;
+  cosI = clamp(cosI, 0.0, 1.0);
+  float st2 = (1.0 - cosI * cosI) / (eta * eta);
+  float ct = sqrt(max(1.0 - st2, 0.0));
+  float rs = (cosI - eta * ct) / max(cosI + eta * ct, 1e-5);
+  float rp = (eta * cosI - ct) / max(eta * cosI + ct, 1e-5);
+  return vec2(rs * rs, rp * rp);
+}
+
+float orenNayar(vec3 n, vec3 l, vec3 v, float sig) {
+  float nl = max(dot(n, l), 0.0);
+  float nv = max(dot(n, v), 0.04);
+  float s2 = sig * sig;
+  float A = 1.0 - 0.5 * s2 / (s2 + 0.33);
+  float B = 0.45 * s2 / (s2 + 0.09);
+  vec3 lp = l - n * nl;
+  vec3 vp = v - n * nv;
+  float cosPhi = dot(lp, vp) / max(length(lp) * length(vp), 1e-4);
+  float sinA = sqrt(max(1.0 - min(nl, nv) * min(nl, nv), 0.0));
+  float tanB = sqrt(max(1.0 - max(nl, nv) * max(nl, nv), 0.0)) / max(max(nl, nv), 0.04);
+  return nl * (A + B * max(0.0, cosPhi) * sinA * tanB);
+}
+
+void main() {
+  vec2 p = vP;
+  vec4 dune = bsplineDune(p / ${TILE_SIZE.toFixed(1)});
+  float h0 = dune.r;
+  vec2 slope = dune.gb;
+  float brink = clamp(dune.a, 0.0, 1.0);
+  float slopeLen = length(slope);
+  float px = max(length(fwidth(p)), 0.001);
+
+  float slipFace = smoothstep(0.36, 0.56, slopeLen);
+  float flatness = 1.0 - slipFace;
+
+  vec2 perpW = vec2(-uWindDir.y, uWindDir.x);
+  vec2 deflectedW = normalize(uWindDir + slope * 0.35);
+  float ripWave = uRippleK;
+  float ph1 = dot(p, deflectedW) * ripWave + noise(p * 1.15) * 6.5 + noise(p * 0.28) * 11.0;
+  float ph2 = dot(p, deflectedW) * (ripWave * 2.0) + noise(p * 2.3 + 4.1) * 3.5;
+  float ripFade = (1.0 - smoothstep(0.015, 0.095, px)) * flatness;
+  float ripGrad = (cos(ph1) + 0.42 * cos(2.0 * ph1 - 0.35) + 0.14 * cos(ph2)) * 0.175;
+  slope += deflectedW * ripGrad * ripFade;
+
+  float slipStreak = (noise(vec2(dot(p, perpW) * 3.8, dot(p, uWindDir) * 0.45)) - 0.5)
+    * 0.14 * slipFace * (1.0 - smoothstep(0.03, 0.18, px));
+  slope += perpW * slipStreak;
+
+  vec2 fu = (p - uFootOrigin) / ${PATCH.toFixed(1)} + 0.5;
+  float footMask = 0.0;
+  vec4 footC = vec4(0.0);
+  if (fu.x > 0.0 && fu.x < 1.0 && fu.y > 0.0 && fu.y < 1.0) {
+    footMask = smoothstep(0.47, 0.30, length(fu - 0.5));
+    footC = texture(uFoot, fu) * footMask;
+    slope += footC.ba * 1.25;
+  }
+
+  float near = 1.0 - smoothstep(0.003, 0.028, px);
+  vec2 micro = vec2(
+    noise(p * 145.0 * uGrainScale) - 0.5,
+    noise(p * 145.0 * uGrainScale + vec2(31.7, 17.3)) - 0.5
+  );
+  slope += micro * 0.32 * near;
+
+  vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
+  vec3 viewVec = uCamPos - vW;
+  float dist = length(viewVec);
+  vec3 v = viewVec / max(dist, 1e-4);
+
+  bool sunUp = uSun.y > -0.03;
+  vec3 L = sunUp ? uSun : uMoon;
+  vec3 E = sunUp ? sunColor() * 3.45 : moonColor() * 2.25;
+
+  float shadow = 1.0;
+  float t = 0.65;
+  float startH = h0 + footC.r;
+  float penumbra = 0.017 + 0.015 * uHaboob;
+  for (int i = 0; i < ${SHADOW_STEPS}; i++) {
+    vec3 q = vec3(p.x, startH, p.y) + L * t;
+    float hSample = texture(uDune, q.xz / ${TILE_SIZE.toFixed(1)}).r;
+    float dh = q.y - hSample;
+    shadow = min(shadow, smoothstep(-0.006, penumbra, dh / t));
+    if (shadow <= 0.002) {
+      break;
+    }
+    t *= 1.235;
+  }
+
+  if (footMask > 0.01) {
+    vec2 lStep = fu + L.xz * (0.28 / ${PATCH.toFixed(1)});
+    float hNeighbor = texture(uFoot, clamp(lStep, 0.0, 1.0)).r * footMask;
+    float footShadow = smoothstep(-0.06, 0.02, (footC.r + L.y * 0.28) - hNeighbor);
+    shadow *= mix(1.0, footShadow, 0.85);
+  }
+
+  float mineralVar = noise(p * 0.022) * 0.62 + noise(p * 0.14) * 0.26 + noise(p * 0.72) * 0.12;
+  vec3 albedo = mix(uAlbedoDark, uAlbedoLight, mineralVar);
+  albedo = mix(albedo, uAlbedoDark * 0.92, slipFace * 0.32);
+  albedo *= 1.0 + (noise(p * 62.0 * uGrainScale) - 0.5) * 0.24 * near;
+
+  float troughMask = smoothstep(8.0, 1.2, h0) * flatness;
+  float crustPat = smoothstep(0.46, 0.78, fbm(p * 0.18 + vec2(4.2, -3.1)));
+  float crust = troughMask * crustPat * uCrustStr * uBioOn;
+  vec3 crustAlb = mix(vec3(0.24, 0.23, 0.14), vec3(0.16, 0.21, 0.11), uMoisture);
+  albedo = mix(albedo, crustAlb, crust * 0.62);
+
+  float freshDark = clamp(footC.g * (0.14 + 0.28 * uMoisture), 0.0, 0.38);
+  albedo *= 1.0 - freshDark;
+
+  float sig = clamp(uRoughSig + 0.12 * crust, 0.25, 0.82);
+  float diff = orenNayar(n, L, v, sig);
+
+  vec3 zenithSky = clearSky(vec3(0.0, 1.0, 0.0));
+  vec3 horizonSky = clearSky(normalize(vec3(n.x, 0.14, n.z)));
+  vec3 skyAmb = mix(zenithSky, horizonSky, 0.42);
+  float ao = clamp(1.0 - smoothstep(0.0, 0.22, -footC.r) * 0.48 - troughMask * 0.14, 0.35, 1.0);
+
+  vec3 bounceCol = uAlbedoLight * E * max(L.y, 0.0) * (0.18 + 0.14 * slipFace);
+  vec3 col = albedo * (E * diff * shadow + (skyAmb * 0.78 + bounceCol) * ao);
+
+  vec2 fr = fresnelQuartz(max(dot(n, v), 0.0));
+  float Fq = mix(0.5 * (fr.x + fr.y), 0.08 * fr.x + 0.92 * fr.y, uPolarize);
+  vec3 hVec = normalize(L + v);
+  float nh = max(dot(n, hVec), 0.0);
+  float broadSpec = pow(nh, mix(14.0, 42.0, uMoisture)) * Fq * (0.18 + 0.55 * uMoisture) * shadow;
+  col += E * broadSpec * mix(vec3(1.0, 0.94, 0.84), vec3(1.0), uMoisture);
+
+  if (near > 0.01) {
+    vec2 cell = floor(p * (230.0 * uGrainScale));
+    vec3 gn = normalize(n + (vec3(hash(cell), hash(cell + 7.1), hash(cell + 3.3)) - 0.5) * 1.35);
+    float glint = pow(max(dot(gn, hVec), 0.0), 320.0) * step(0.925, hash(cell + 11.7));
+    col += E * glint * near * shadow * (1.0 - 0.7 * crust) * mix(3.4, 1.4, uPolarize);
+  }
+
+  vec2 wCoord = vec2(dot(p, uWindDir) - uDrift, dot(p, perpW));
+  float streakN = noise(wCoord * vec2(0.16, 1.45)) * 0.6 + noise(wCoord * vec2(0.45, 3.8)) * 0.4;
+  float streak = smoothstep(0.52, 0.84, streakN);
+  float streamerMask = clamp(flatness * 0.45 + brink * 1.25, 0.0, 1.0) * (1.0 - smoothstep(22.0, 115.0, dist));
+  vec3 sandAirCol = uAlbedoLight * (E * 0.45 * (0.35 + 0.65 * shadow) + skyAmb * 0.9);
+  col = mix(col, sandAirCol, streak * uFlux * 0.38 * streamerMask);
+
+  if (uMirageOn > 0.5 && uMirageStr > 0.01) {
+    float graze = smoothstep(0.068, 0.008, max(v.y, 0.0));
+    float dMir = smoothstep(42.0, 185.0, dist) * (1.0 - smoothstep(480.0, 1400.0, dist));
+    float flatMir = smoothstep(0.35, 0.05, slopeLen);
+    float shimmer = 0.5 + 0.5 * sin(p.x * 0.32 + p.y * 0.24 - uTime * 5.2 + noise(p * 0.12 + uTime * 0.4) * 5.0);
+    float mFactor = graze * dMir * flatMir * uMirageStr * (0.62 + 0.38 * shimmer);
+    vec3 refrDir = normalize(vec3(-v.x, max(abs(v.y) * 1.65 + 0.018 * shimmer, 0.015), -v.z));
+    vec3 mirCol = sky(refrDir) + sunColor() * pow(max(dot(refrDir, uSun), 0.0), 180.0) * 1.5;
+    col = mix(col, mirCol, clamp(mFactor * 0.86, 0.0, 0.88));
+  }
+
+  float fogExt = 0.00028 + 0.00055 * uFlux + 0.0038 * uHaboob;
+  vec3 haze = sky(normalize(vec3(-v.x, 0.018, -v.z)));
+  col = mix(col, haze, 1.0 - exp(-dist * fogExt));
+
+  fragColor = vec4(clamp(col, vec3(0.0), vec3(20000.0)), 1.0);
+}
+`;
+
+  const SALT_VS = `#version 300 es
+precision highp float;
+
+layout(location = 0) in vec3 aSeed;
+
+uniform mat4 uVP;
+uniform sampler2D uDune;
+uniform vec2 uCenter;
+uniform vec2 uWindDir;
+uniform float uTime;
+uniform float uDrift;
+uniform float uScale;
+uniform float uHaboob;
+
+out float vAlpha;
+
+void main() {
+  vec2 perpW = vec2(-uWindDir.y, uWindDir.x);
+  vec2 p = mod(aSeed.xy * 36.0 + uWindDir * uDrift * (0.7 + 0.65 * aSeed.z) - uCenter, 36.0) - 18.0 + uCenter;
+  float hop = 0.012 - (0.12 + 0.22 * uHaboob) * log(1.0 - aSeed.z * 0.985);
+  float T = 2.0 * sqrt(2.0 * hop / 9.81);
+  float k = fract(uTime / T + aSeed.x * 13.73);
+  p += perpW * sin(uTime * 1.85 + aSeed.y * 42.0) * (0.24 + 0.45 * uHaboob);
+
+  float groundH = textureLod(uDune, p / ${TILE_SIZE.toFixed(1)}, 0.0).r;
+  vec3 w = vec3(p.x, groundH + 4.0 * hop * k * (1.0 - k) + 0.015, p.y);
+  vec4 clip = uVP * vec4(w, 1.0);
+  gl_Position = clip;
+  float size = uScale * 0.0062 / max(clip.w, 0.3);
+  gl_PointSize = clamp(size, 1.0, 4.2);
+  vAlpha = min(size, 1.0) * (1.0 - smoothstep(10.5, 18.0, length(p - uCenter)));
+}
+`;
+
+  const SALT_FS = `#version 300 es
+${COMMON_GLSL}
+
+in float vAlpha;
+out vec4 fragColor;
+
+void main() {
+  float d = length(gl_PointCoord - 0.5);
+  if (d > 0.5) {
+    discard;
+  }
+  vec3 lit = uAlbedoLight * (sunColor() * 2.2 + moonColor() * 1.4 + clearSky(vec3(0.0, 1.0, 0.0)) * 0.72);
+  float a = vAlpha * 0.78 * (1.0 - smoothstep(0.18, 0.5, d));
+  fragColor = vec4(lit, a);
+}
+`;
+
+  const DUST_VS = `#version 300 es
+precision highp float;
+
+layout(location = 0) in vec3 aSeed;
+
+uniform mat4 uVP;
+uniform sampler2D uDune;
+uniform vec2 uCenter;
+uniform vec2 uWindDir;
+uniform float uTime;
+uniform float uDrift;
+uniform float uScale;
+uniform float uHaboob;
+
+out float vAlpha;
+
+void main() {
+  vec2 perpW = vec2(-uWindDir.y, uWindDir.x);
+  vec2 p = mod(aSeed.xy * 80.0 + uWindDir * uDrift * (1.1 + 0.8 * aSeed.z) - uCenter, 80.0) - 40.0 + uCenter;
+  p += perpW * sin(uTime * 0.9 + aSeed.x * 19.0) * 1.8;
+  vec4 dInfo = textureLod(uDune, p / ${TILE_SIZE.toFixed(1)}, 0.0);
+  float loft = (0.3 + aSeed.z * aSeed.z * (4.5 + 14.0 * uHaboob)) * (0.4 + 0.6 * clamp(dInfo.a + uHaboob, 0.0, 1.0));
+  vec3 w = vec3(p.x, dInfo.r + loft, p.y);
+  vec4 clip = uVP * vec4(w, 1.0);
+  gl_Position = clip;
+  float sz = uScale * (0.35 + 0.85 * aSeed.z) / max(clip.w, 1.0);
+  gl_PointSize = clamp(sz, 3.0, 64.0);
+  float edge = 1.0 - smoothstep(22.0, 40.0, length(p - uCenter));
+  float nearFade = smoothstep(2.0, 8.0, clip.w);
+  vAlpha = edge * nearFade * (0.045 + 0.14 * uHaboob);
+}
+`;
+
+  const DUST_FS = `#version 300 es
+${COMMON_GLSL}
+
+in float vAlpha;
+out vec4 fragColor;
+
+void main() {
+  float d = length(gl_PointCoord - 0.5);
+  if (d > 0.5) {
+    discard;
+  }
+  float soft = pow(1.0 - d * 2.0, 2.2);
+  vec3 lit = uDustTint * (sunColor() * 1.65 + moonColor() * 0.8 + clearSky(vec3(0.0, 1.0, 0.0)) * 0.65);
+  fragColor = vec4(lit, vAlpha * soft * clamp(uFlux * 1.2 + uHaboob, 0.0, 1.2));
+}
+`;
+
+  const BDOWN_FS = `#version 300 es
+precision highp float;
+
+uniform sampler2D uTex;
+uniform vec2 uTs;
+uniform float uFirst;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+vec3 tap(vec2 o) {
+  vec3 c = texture(uTex, vUv + o).rgb;
+  if (uFirst > 0.5) {
+    float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    return c * smoothstep(1.25, 2.1, lum);
+  }
+  return c;
+}
+
+void main() {
+  vec3 e = tap(vec2(0.0));
+  vec3 a = tap(uTs * vec2(-2.0, -2.0));
+  vec3 b = tap(uTs * vec2(0.0, -2.0));
+  vec3 c = tap(uTs * vec2(2.0, -2.0));
+  vec3 d = tap(uTs * vec2(-2.0, 0.0));
+  vec3 f = tap(uTs * vec2(2.0, 0.0));
+  vec3 g = tap(uTs * vec2(-2.0, 2.0));
+  vec3 h = tap(uTs * vec2(0.0, 2.0));
+  vec3 i = tap(uTs * vec2(2.0, 2.0));
+  vec3 j = tap(uTs * vec2(-1.0, -1.0));
+  vec3 k = tap(uTs * vec2(1.0, -1.0));
+  vec3 l = tap(uTs * vec2(-1.0, 1.0));
+  vec3 m = tap(uTs * vec2(1.0, 1.0));
+
+  vec3 outC = e * 0.125
+    + (a + c + g + i) * 0.03125
+    + (b + d + f + h) * 0.0625
+    + (j + k + l + m) * 0.125;
+  fragColor = vec4(min(outC, vec3(2000.0)), 1.0);
+}
+`;
+
+  const BUP_FS = `#version 300 es
+precision highp float;
+
+uniform sampler2D uLow;
+uniform sampler2D uHigh;
+uniform vec2 uTs;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+void main() {
+  vec3 s = texture(uLow, vUv).rgb * 4.0;
+  s += (
+    texture(uLow, vUv + vec2(-uTs.x, 0.0)).rgb
+    + texture(uLow, vUv + vec2(uTs.x, 0.0)).rgb
+    + texture(uLow, vUv + vec2(0.0, -uTs.y)).rgb
+    + texture(uLow, vUv + vec2(0.0, uTs.y)).rgb
+  ) * 2.0;
+  s += texture(uLow, vUv + uTs).rgb
+    + texture(uLow, vUv - uTs).rgb
+    + texture(uLow, vUv + vec2(uTs.x, -uTs.y)).rgb
+    + texture(uLow, vUv + vec2(-uTs.x, uTs.y)).rgb;
+  fragColor = vec4(texture(uHigh, vUv).rgb + s / 16.0, 1.0);
+}
+`;
+
+  const COMP_FS = `#version 300 es
+precision highp float;
+
+uniform sampler2D uScene;
+uniform sampler2D uBloomTex;
+uniform float uExp;
+uniform float uBloom;
+uniform float uTime;
+uniform float uShimmer;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+vec3 agx(vec3 c0) {
+  const mat3 to2020 = mat3(
+    0.6274, 0.0691, 0.0164,
+    0.3293, 0.9195, 0.0880,
+    0.0433, 0.0113, 0.8956
+  );
+  const mat3 from2020 = mat3(
+    1.6605, -0.1246, -0.0182,
+    -0.5876, 1.1329, -0.1006,
+    -0.0728, -0.0083, 1.1187
+  );
+  const mat3 inset = mat3(
+    0.856627, 0.137319, 0.111898,
+    0.095121, 0.761242, 0.076799,
+    0.048252, 0.101439, 0.811302
+  );
+  const mat3 outset = mat3(
+    1.127101, -0.141330, -0.141330,
+    -0.110607, 1.157824, -0.110607,
+    -0.016494, -0.016494, 1.251936
+  );
+
+  vec3 c = inset * (to2020 * max(c0, vec3(0.0)));
+  c = clamp((log2(max(c, vec3(1e-10))) + 12.47393) / 16.5, 0.0, 1.0);
+  vec3 x2 = c * c;
+  vec3 x4 = x2 * x2;
+  c = 15.5 * x4 * x2 - 40.14 * x4 * c + 31.96 * x4 - 6.868 * x2 * c + 0.4298 * x2 + 0.1191 * c - 0.00232;
+  c = outset * c;
+  c = pow(max(c, vec3(0.0)), vec3(2.2));
+  return clamp(from2020 * c, 0.0, 1.0);
+}
+
+vec3 srgb(vec3 c) {
+  return mix(pow(c, vec3(1.0 / 2.4)) * 1.055 - 0.055, c * 12.92, lessThanEqual(c, vec3(0.0031308)));
+}
+
+void main() {
+  vec2 uv = vUv;
+  if (uShimmer > 0.001) {
+    float band = exp(-pow((uv.y - 0.48) * 5.0, 2.0));
+    uv.x += sin(uv.y * 95.0 - uTime * 9.0) * 0.00075 * uShimmer * band;
+    uv.y += cos(uv.x * 65.0 + uTime * 7.5) * 0.00055 * uShimmer * band;
+    uv = clamp(uv, vec2(0.0), vec2(1.0));
+  }
+
+  vec3 c = (texture(uScene, uv).rgb + texture(uBloomTex, uv).rgb * uBloom) * uExp;
+  c = agx(c);
+  vec2 v = vUv - 0.5;
+  c *= 1.0 - 0.18 * dot(v, v);
+  float n = (fract(sin(dot(gl_FragCoord.xy + fract(uTime * 13.7) * 571.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;
+  fragColor = vec4(srgb(clamp(c + n * 1.5, 0.0, 1.0)), 1.0);
+}
+`;
+
+  const pFoot = makeProgram(FSQ_VS, FOOT_FS);
+  const pFootNorm = makeProgram(FSQ_VS, FOOT_NORM_FS);
+  const pSky = makeProgram(FSQ_VS, SKY_FS);
+  const pSand = makeProgram(SAND_VS, SAND_FS);
+  const pSalt = makeProgram(SALT_VS, SALT_FS);
+  const pDust = makeProgram(DUST_VS, DUST_FS);
+  const pBDown = makeProgram(FSQ_VS, BDOWN_FS);
+  const pBUp = makeProgram(FSQ_VS, BUP_FS);
+  const pComp = makeProgram(FSQ_VS, COMP_FS);
+
+  const fsqVAO = gl.createVertexArray();
+
+  function makeRadialMesh() {
+    const rMin = 0.08;
+    const rMax = 14000;
+    const g = 1 + (2 * Math.PI) / SAND_SEG;
+    const rings = Math.ceil(Math.log(rMax / rMin) / Math.log(g)) + 1;
+    const pos = new Float32Array((rings * SAND_SEG + 1) * 3);
+    const idx = new Uint32Array((SAND_SEG + (rings - 1) * SAND_SEG * 2) * 3);
+
+    let o = 3;
+    for (let j = 0; j < rings; j++) {
+      const r = rMin * Math.pow(g, j);
+      for (let i = 0; i < SAND_SEG; i++) {
+        const a = ((i + (j & 1) * 0.5) / SAND_SEG) * 6.28318530718;
+        pos[o++] = Math.cos(a) * r;
+        pos[o++] = 0;
+        pos[o++] = Math.sin(a) * r;
+      }
+    }
+
+    let k = 0;
+    for (let i = 0; i < SAND_SEG; i++) {
+      idx[k++] = 0;
+      idx[k++] = 1 + ((i + 1) % SAND_SEG);
+      idx[k++] = 1 + i;
+    }
+
+    for (let j = 0; j < rings - 1; j++) {
+      const a = 1 + j * SAND_SEG;
+      const b = a + SAND_SEG;
+      for (let i = 0; i < SAND_SEG; i++) {
+        const i1 = (i + 1) % SAND_SEG;
+        if (j & 1) {
+          idx[k++] = a + i;
+          idx[k++] = b + i1;
+          idx[k++] = b + i;
+          idx[k++] = a + i;
+          idx[k++] = a + i1;
+          idx[k++] = b + i1;
+        } else {
+          idx[k++] = a + i;
+          idx[k++] = a + i1;
+          idx[k++] = b + i;
+          idx[k++] = a + i1;
+          idx[k++] = b + i1;
+          idx[k++] = b + i;
+        }
+      }
+    }
+
+    const vao = gl.createVertexArray();
+    const vb = gl.createBuffer();
+    const ib = gl.createBuffer();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+    gl.bufferData(gl.ARRAY_BUFFER, pos, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+    return { vao, count: idx.length };
+  }
+
+  function makeParticleMesh(N, seed) {
+    const rand = makeRng(seed);
+    const data = new Float32Array(N * 3);
+    for (let i = 0; i < N * 3; i++) {
+      data[i] = rand();
+    }
+    const vao = gl.createVertexArray();
+    const vb = gl.createBuffer();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+    return { vao, count: N };
+  }
+
+  function makeRng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), a | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const sandMesh = makeRadialMesh();
+  const saltMesh = makeParticleMesh(SALT_N, 4219);
+  const dustMesh = makeParticleMesh(DUST_N, 9973);
+
+  const duneTex = makeTexture(TILE_N, TILE_N, gl.RGBA16F, gl.LINEAR, gl.REPEAT, false, true);
+  const baseHeights = new Float32Array(TILE_N * TILE_N);
+  const relaxedHeights = new Float32Array(TILE_N * TILE_N);
+  const relaxScratch = new Float32Array(TILE_N * TILE_N);
+  const dunePack = new Float32Array(TILE_N * TILE_N * 4);
+  let startPeakIndex = 0;
+
+  function makeTileNoise(gridN, seed) {
+    const rand = makeRng(seed);
+    const tbl = new Float32Array(gridN * gridN);
+    for (let i = 0; i < tbl.length; i++) {
+      tbl[i] = rand();
+    }
+    return (u, v) => {
+      const x = u * gridN;
+      const y = v * gridN;
+      const ix = Math.floor(x);
+      const iy = Math.floor(y);
+      const fx = x - ix;
+      const fy = y - iy;
+      const sx = fx * fx * (3 - 2 * fx);
+      const sy = fy * fy * (3 - 2 * fy);
+      const at = (a, b) => tbl[((b % gridN + gridN) % gridN) * gridN + ((a % gridN + gridN) % gridN)];
+      const a0 = at(ix, iy) * (1 - sx) + at(ix + 1, iy) * sx;
+      const a1 = at(ix, iy + 1) * (1 - sx) + at(ix + 1, iy + 1) * sx;
+      return a0 * (1 - sy) + a1 * sy;
+    };
+  }
+
+  function duneProfile(ph) {
+    const f = ph - Math.floor(ph);
+    if (f < 0.78) {
+      return Math.pow(f / 0.78, 1.55);
+    }
+    const t = (1 - f) / 0.22;
+    return t * t * (2 - t);
+  }
+
+  function generateBaseDunes() {
+    const n4 = makeTileNoise(4, 101);
+    const n8 = makeTileNoise(8, 211);
+    const n19 = makeTileNoise(19, 307);
+    const n5 = makeTileNoise(5, 409);
+    const n3 = makeTileNoise(3, 521);
+
+    for (let y = 0; y < TILE_N; y++) {
+      const v = y / TILE_N;
+      for (let x = 0; x < TILE_N; x++) {
+        const u = x / TILE_N;
+        const warp = n4(u, v) * 1.05 + n8(u, v) * 0.34;
+        const mega = duneProfile(3 * u + v + warp) * (9.5 + 31.0 * n5(u, v));
+        const sec = duneProfile(8 * u + 3 * v + warp * 1.85 + n19(u, v) * 0.7) * 3.8 * n8(v, u);
+        const cross = duneProfile(2 * u - 3 * v + n3(u, v) * 0.9) * 5.2 * n4(v, u);
+        const micro = n19(u, v) * 1.15;
+        baseHeights[y * TILE_N + x] = mega + sec + cross + micro;
+      }
+    }
+  }
+  generateBaseDunes();
+
+  function relaxAndUploadDunes(tanRepose) {
+    relaxedHeights.set(baseHeights);
+    const cellM = TILE_SIZE / TILE_N;
+    const maxStep = tanRepose * cellM;
+    const mask = TILE_N - 1;
+
+    for (let iter = 0; iter < 12; iter++) {
+      for (let y = 0; y < TILE_N; y++) {
+        const ym = ((y - 1) & mask) * TILE_N;
+        const yc = y * TILE_N;
+        const yp = ((y + 1) & mask) * TILE_N;
+        for (let x = 0; x < TILE_N; x++) {
+          const xm = (x - 1) & mask;
+          const xp = (x + 1) & mask;
+          const c = relaxedHeights[yc + x];
+          let delta = 0;
+          const n1 = relaxedHeights[yc + xm] - c;
+          const n2 = relaxedHeights[yc + xp] - c;
+          const n3 = relaxedHeights[ym + x] - c;
+          const n4 = relaxedHeights[yp + x] - c;
+          if (Math.abs(n1) > maxStep) delta += Math.sign(n1) * (Math.abs(n1) - maxStep);
+          if (Math.abs(n2) > maxStep) delta += Math.sign(n2) * (Math.abs(n2) - maxStep);
+          if (Math.abs(n3) > maxStep) delta += Math.sign(n3) * (Math.abs(n3) - maxStep);
+          if (Math.abs(n4) > maxStep) delta += Math.sign(n4) * (Math.abs(n4) - maxStep);
+          relaxScratch[yc + x] = c + 0.22 * delta;
+        }
+      }
+      relaxedHeights.set(relaxScratch);
+    }
+
+    const inv2dx = 1 / (2 * cellM);
+    let bestH = -1e9;
+    let bestIdx = 0;
+    for (let y = 0; y < TILE_N; y++) {
+      const ym = ((y - 1) & mask) * TILE_N;
+      const yc = y * TILE_N;
+      const yp = ((y + 1) & mask) * TILE_N;
+      for (let x = 0; x < TILE_N; x++) {
+        const xm = (x - 1) & mask;
+        const xp = (x + 1) & mask;
+        const idx = yc + x;
+        const h = relaxedHeights[idx];
+        const hL = relaxedHeights[yc + xm];
+        const hR = relaxedHeights[yc + xp];
+        const hD = relaxedHeights[ym + x];
+        const hU = relaxedHeights[yp + x];
+        const gx = (hR - hL) * inv2dx;
+        const gz = (hU - hD) * inv2dx;
+        const lap = (hL + hR + hD + hU - 4 * h) / (cellM * cellM);
+        const brink = clamp(-lap * 8.5, 0, 1);
+        dunePack[4 * idx + 0] = h;
+        dunePack[4 * idx + 1] = gx;
+        dunePack[4 * idx + 2] = gz;
+        dunePack[4 * idx + 3] = brink;
+        if (h > bestH) {
+          bestH = h;
+          bestIdx = idx;
+        }
+      }
+    }
+    startPeakIndex = bestIdx;
+
+    gl.bindTexture(gl.TEXTURE_2D, duneTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, TILE_N, TILE_N, gl.RGBA, gl.FLOAT, dunePack);
+  }
+
+  function sampleLandCPU(x, z) {
+    const u = (x / TILE_SIZE) * TILE_N - 0.5;
+    const v = (z / TILE_SIZE) * TILE_N - 0.5;
+    const x0 = Math.floor(u);
+    const y0 = Math.floor(v);
+    const fx = u - x0;
+    const fy = v - y0;
+    const mask = TILE_N - 1;
+    const ix0 = x0 & mask;
+    const ix1 = (x0 + 1) & mask;
+    const iy0 = (y0 & mask) * TILE_N;
+    const iy1 = ((y0 + 1) & mask) * TILE_N;
+    const h00 = relaxedHeights[iy0 + ix0];
+    const h10 = relaxedHeights[iy0 + ix1];
+    const h01 = relaxedHeights[iy1 + ix0];
+    const h11 = relaxedHeights[iy1 + ix1];
+    return (h00 * (1 - fx) + h10 * fx) * (1 - fy) + (h01 * (1 - fx) + h11 * fx) * fy;
+  }
+
+  let footA = makeFBO(SIM_N, SIM_N, gl.RGBA16F, false, gl.CLAMP_TO_EDGE);
+  let footB = makeFBO(SIM_N, SIM_N, gl.RGBA16F, false, gl.CLAMP_TO_EDGE);
+
+  function clearFootprints() {
+    for (const f of [footA, footB]) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, f.fb);
+      gl.viewport(0, 0, f.w, f.h);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+  clearFootprints();
+
+  let sceneFBO = null;
+  let bloomD = [];
+  let bloomU = [];
+  let viewW = 1;
+  let viewH = 1;
+  let dpr = 1;
+
+  function resize() {
+    dpr = Math.min(devicePixelRatio || 1, isMobile ? 1.25 : 1.5);
+    viewW = Math.max(1, Math.floor(innerWidth * dpr));
+    viewH = Math.max(1, Math.floor(innerHeight * dpr));
+    canvas.width = viewW;
+    canvas.height = viewH;
+    freeFBO(sceneFBO);
+    bloomD.forEach(freeFBO);
+    bloomU.forEach(freeFBO);
+    sceneFBO = makeFBO(viewW, viewH, gl.RGBA16F, true, gl.CLAMP_TO_EDGE);
+    bloomD = [];
+    bloomU = [];
+    let bw = viewW;
+    let bh = viewH;
+    for (let i = 0; i < BLV; i++) {
+      bw = Math.max(2, bw >> 1);
+      bh = Math.max(2, bh >> 1);
+      bloomD.push(makeFBO(bw, bh, gl.RGBA16F));
+      bloomU.push(makeFBO(bw, bh, gl.RGBA16F));
+    }
+  }
+  resize();
+  addEventListener("resize", resize);
+
+  const state = {
+    hour: 16.6,
+    wind: 9.5,
+    grainUm: 240,
+    ironPct: 2.8,
+    moisture: 0.04,
+    haboob: false,
+    haboobAmt: 0,
+    autoWalk: false,
+    pol: false,
+    mirage: true,
+    bio: true,
+    snd: false,
+    autoHide: true,
+    paused: false,
+    time: 0,
+    drift: 0,
+    flash: 0,
+    yaw: 0,
+    pitch: -0.08,
+    eyeH: 1.85,
+    posX: 0,
+    posZ: 0,
+    camY: 10,
+    footOriginX: 0,
+    footOriginZ: 0,
+    strideAccum: 0,
+    stepSide: 1,
+    windAngle: 0.32,
+    uStar: 0.35,
+    uStarT: 0.22,
+    fluxKg: 0,
+    fluxNorm: 0,
+    rippleLambda: 0.15,
+    reposeDeg: 33.0,
+    tanRepose: 0.65,
+    skinTemp: 42.0,
+    airTemp: 32.0,
+    mirageStr: 0.25,
+    eFieldKv: 1.2,
+    singFreq: 85.0,
+    crustStr: 0.25,
+    turb: 0.045,
+    roughSig: 0.45,
+    sunFlat: 1.0,
+    albedoLight: [0.68, 0.42, 0.19],
+    albedoDark: [0.52, 0.27, 0.11],
+    dustTint: [0.76, 0.54, 0.33],
+    sun: [0, 0.4, 0.9],
+    moon: [0, -0.4, -0.9]
+  };
+
+  function kubelkaMunk(kVal, sVal) {
+    const r = kVal / Math.max(sVal, 1e-4);
+    return clamp(1 + r - Math.sqrt(r * r + 2 * r), 0.02, 0.98);
+  }
+
+  function updatePhysicsAndChemistry(rebuildDunes = false) {
+    const U = state.wind + state.haboobAmt * 9.0;
+    const d = state.grainUm * 1e-6;
+    const w = state.moisture;
+    const fe = state.ironPct;
+
+    state.crustStr = clamp(Math.pow(w, 0.55) * 1.15 + 0.08, 0, 1);
+    const bioFactor = state.bio ? 1 + 0.32 * state.crustStr : 1.0;
+
+    const uStarT0 = Math.sqrt(0.0123 * (((RHO_P - RHO_A) / RHO_A) * G * d + 3e-4 / (RHO_A * d)));
+    const cohFactor = Math.sqrt(1 + 1.21 * Math.pow(Math.max(w * 100, 0), 0.68));
+    state.uStarT = uStarT0 * cohFactor * bioFactor;
+
+    let z0 = d / 30;
+    let uStar = (0.41 * U) / Math.log(10 / z0);
+    for (let i = 0; i < 3; i++) {
+      const excess = Math.max(0, uStar * uStar - state.uStarT * state.uStarT);
+      z0 = d / 30 + (0.012 * excess) / (2 * G);
+      uStar = (0.41 * U) / Math.log(10 / Math.max(z0, 1e-6));
+    }
+    state.uStar = uStar;
+
+    const q = uStar > state.uStarT
+      ? 2.61 * (RHO_A / G) * (uStar - state.uStarT) * Math.pow(uStar + state.uStarT, 2)
+      : 0;
+    state.fluxKg = q;
+    state.fluxNorm = clamp(q / 0.14, 0, 1);
+
+    const ratio = Math.max(0, uStar / Math.max(state.uStarT, 0.05) - 1);
+    state.rippleLambda = clamp(0.14 * Math.pow(state.grainUm / 250, 0.35) * Math.pow(1 + 0.45 * ratio, 0.6), 0.09, 0.36);
+
+    const dampBoost = 6.8 * w * Math.exp(-0.9 * w);
+    const grainBoost = 0.004 * (state.grainUm - 240);
+    state.reposeDeg = clamp(32.6 + dampBoost + grainBoost, 30.5, 39.5);
+    state.tanRepose = Math.tan((state.reposeDeg * Math.PI) / 180);
+
+    const sGrain = Math.pow(240 / state.grainUm, 0.34);
+    const kQ = [0.025, 0.036, 0.058];
+    const kHem = [0.055, 0.34, 0.88];
+    const kGoe = [0.032, 0.16, 0.72];
+    const wetPow = 1 + 0.72 * w;
+    for (let i = 0; i < 3; i++) {
+      const kTot = kQ[i] + fe * (0.58 * kHem[i] + 0.42 * kGoe[i]);
+      const rLight = Math.pow(kubelkaMunk(kTot * 0.75, sGrain * 1.15), wetPow);
+      const rDark = Math.pow(kubelkaMunk(kTot * 1.32, sGrain * 0.92), wetPow);
+      state.albedoLight[i] = rLight;
+      state.albedoDark[i] = rDark;
+      state.dustTint[i] = lerp(rLight, 0.82, 0.25);
+    }
+
+    state.roughSig = clamp(0.38 + 0.00045 * state.grainUm - 0.16 * w, 0.24, 0.72);
+    state.turb = 0.026 + 0.048 * state.fluxNorm + 0.14 * state.haboobAmt;
+    state.eFieldKv = Math.pow(state.fluxKg * 1000, 0.65) * 0.52 * (1 - 0.85 * w) * (1 + 2.8 * state.haboobAmt);
+    state.singFreq = clamp(0.4 * Math.sqrt(G / d), 55, 135);
+
+    const meanAlb = (state.albedoLight[0] + state.albedoLight[1] + state.albedoLight[2]) / 3;
+    const sunElev = Math.max(state.sun[1], 0);
+    const diurnalAir = 22.0 + 16.0 * Math.sin(((state.hour - 9.0) * Math.PI) / 12.0);
+    state.airTemp = diurnalAir - 4.0 * state.haboobAmt;
+    const solarHeat = ((1 - meanAlb) * sunElev * 48.0 * (1 - 0.65 * state.haboobAmt)) / (1 + 0.055 * U);
+    const nightCool = (1 - smoothstep(-0.08, 0.08, state.sun[1])) * 7.5;
+    state.skinTemp = state.airTemp + solarHeat - nightCool;
+    const deltaT = Math.max(0, state.skinTemp - state.airTemp);
+    state.mirageStr = smoothstep(5.5, 24.0, deltaT) * (1 - 0.85 * state.haboobAmt);
+
+    if (rebuildDunes) {
+      relaxAndUploadDunes(state.tanRepose);
+    }
+
+    $("info").textContent =
+      `Ts ${state.skinTemp.toFixed(0)}\u00B0C | u* ${state.uStar.toFixed(2)}m/s | Q ${(state.fluxKg * 1000).toFixed(0)}g/ms | \u03BBr ${(state.rippleLambda * 100).toFixed(0)}cm | \u03B8r ${state.reposeDeg.toFixed(1)}\u00B0 | E ${state.eFieldKv.toFixed(1)}kV/m`;
+  }
+
+  function refractDeg(deg) {
+    if (deg < -1.8) {
+      return 0;
+    }
+    return 1.02 / Math.tan(((deg + 10.3 / (deg + 5.11)) * Math.PI) / 180) / 60;
+  }
+
+  function celestialDir(out, ha, dec, lat = (24 * Math.PI) / 180) {
+    const x = -Math.cos(dec) * Math.sin(ha);
+    const z = -(Math.cos(lat) * Math.sin(dec) - Math.sin(lat) * Math.cos(dec) * Math.cos(ha));
+    const y0 = Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(ha);
+    const alt0 = Math.asin(clamp(y0, -1, 1));
+    const deg = (alt0 * 180) / Math.PI;
+    const alt = ((deg + refractDeg(deg)) * Math.PI) / 180;
+    const hl = Math.hypot(x, z) || 1;
+    const ca = Math.cos(alt);
+    out[0] = (x / hl) * ca;
+    out[1] = Math.sin(alt);
+    out[2] = (z / hl) * ca;
+    return deg;
+  }
+
+  function setHour(h) {
+    state.hour = h;
+    const ha = ((h - 12) * Math.PI) / 12;
+    const sunDeg = celestialDir(state.sun, ha, 0.14);
+    celestialDir(state.moon, ha + Math.PI, -0.48);
+    const dR = (refractDeg(sunDeg + 0.25) - refractDeg(sunDeg - 0.25)) / 0.5;
+    state.sunFlat = sunDeg > -1.2 && sunDeg < 15 ? clamp(1 + dR, 0.74, 1.0) : 1.0;
+    updatePhysicsAndChemistry(false);
+  }
+
+  function alignCamToLight() {
+    const L = state.sun[1] > -0.04 ? state.sun : state.moon;
+    state.yaw = Math.atan2(-L[0], -L[2]) + 0.72;
+  }
+
+  const stampQueue = [];
+  const stampBuf = new Float32Array(32);
+  const stampMetaBuf = new Float32Array(32);
+
+  function pushStamp(wx, wz, radM, depthM, angle = 0, aspect = 1.0, rimRatio = 0.42) {
+    if (stampQueue.length >= 16) {
+      return;
+    }
+    stampQueue.push({ wx, wz, radM, depthM, angle, aspect, rimRatio });
+  }
+
+  function stepFootprints() {
+    const snapX = Math.round(state.posX / TEXEL_M) * TEXEL_M;
+    const snapZ = Math.round(state.posZ / TEXEL_M) * TEXEL_M;
+    const shiftU = (snapX - state.footOriginX) / PATCH;
+    const shiftV = (snapZ - state.footOriginZ) / PATCH;
+    state.footOriginX = snapX;
+    state.footOriginZ = snapZ;
+
+    const count = Math.min(stampQueue.length, 8);
+    for (let i = 0; i < count; i++) {
+      const s = stampQueue.shift();
+      stampBuf[4 * i + 0] = (s.wx - state.footOriginX) / PATCH + 0.5;
+      stampBuf[4 * i + 1] = (s.wz - state.footOriginZ) / PATCH + 0.5;
+      stampBuf[4 * i + 2] = s.radM / PATCH;
+      stampBuf[4 * i + 3] = s.depthM;
+      stampMetaBuf[4 * i + 0] = Math.cos(s.angle);
+      stampMetaBuf[4 * i + 1] = Math.sin(s.angle);
+      stampMetaBuf[4 * i + 2] = s.aspect;
+      stampMetaBuf[4 * i + 3] = s.rimRatio;
+    }
+
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.bindVertexArray(fsqVAO);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, footB.fb);
+    gl.viewport(0, 0, footB.w, footB.h);
+    gl.useProgram(pFoot.p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, footA.tex);
+    gl.uniform1i(pFoot.u.uIn, 0);
+    gl.uniform2f(pFoot.u.uShift, shiftU, shiftV);
+    gl.uniform4fv(pFoot.u.uStamp, stampBuf);
+    gl.uniform4fv(pFoot.u.uStampMeta, stampMetaBuf);
+    gl.uniform1i(pFoot.u.uStampCount, count);
+    const diffRate = (0.0005 + 0.085 * state.fluxNorm + 0.12 * state.haboobAmt) * (1 - 0.55 * state.moisture);
+    gl.uniform1f(pFoot.u.uDiffuse, diffRate);
+    gl.uniform1f(pFoot.u.uTanRepose, state.tanRepose);
+    const adv = (0.00018 * state.fluxNorm + 0.0004 * state.haboobAmt) * (1 - 0.5 * state.moisture);
+    gl.uniform2f(pFoot.u.uAdvect, Math.cos(state.windAngle) * adv, Math.sin(state.windAngle) * adv);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    [footA, footB] = [footB, footA];
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, footB.fb);
+    gl.useProgram(pFootNorm.p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, footA.tex);
+    gl.uniform1i(pFootNorm.u.uIn, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    [footA, footB] = [footB, footA];
+  }
+
+  const matP = new Float32Array(16);
+  const matV = new Float32Array(16);
+  const matVP = new Float32Array(16);
+  const camBasis = {
+    fwd: [0, 0, -1],
+    right: [1, 0, 0],
+    up: [0, 1, 0],
+    pos: [0, 10, 0],
+    tanHalf: Math.tan((62 * Math.PI) / 360),
+    aspect: 1
+  };
+
+  function updateCamera() {
+    const fovRad = (62 * Math.PI) / 180;
+    const near = 0.08;
+    const far = 18000;
+    const asp = innerWidth / Math.max(innerHeight, 1);
+    const f = 1 / Math.tan(fovRad * 0.5);
+    camBasis.tanHalf = 1 / f;
+    camBasis.aspect = asp;
+
+    matP.fill(0);
+    matP[0] = f / asp;
+    matP[5] = f;
+    matP[10] = (far + near) / (near - far);
+    matP[11] = -1;
+    matP[14] = (2 * far * near) / (near - far);
+
+    const cy = Math.cos(state.yaw);
+    const sy = Math.sin(state.yaw);
+    const cx = Math.cos(state.pitch);
+    const sx = Math.sin(state.pitch);
+
+    const fx = -cx * sy;
+    const fy = sx;
+    const fz = -cx * cy;
+    const rx = cy;
+    const rz = -sy;
+    const ux = sx * sy;
+    const uy = cx;
+    const uz = sx * cy;
+
+    const px = state.posX;
+    const py = state.camY;
+    const pz = state.posZ;
+
+    camBasis.fwd[0] = fx;
+    camBasis.fwd[1] = fy;
+    camBasis.fwd[2] = fz;
+    camBasis.right[0] = rx;
+    camBasis.right[1] = 0;
+    camBasis.right[2] = rz;
+    camBasis.up[0] = ux;
+    camBasis.up[1] = uy;
+    camBasis.up[2] = uz;
+    camBasis.pos[0] = px;
+    camBasis.pos[1] = py;
+    camBasis.pos[2] = pz;
+
+    matV[0] = rx;
+    matV[4] = 0;
+    matV[8] = rz;
+    matV[12] = -(rx * px + rz * pz);
+    matV[1] = ux;
+    matV[5] = uy;
+    matV[9] = uz;
+    matV[13] = -(ux * px + uy * py + uz * pz);
+    matV[2] = -fx;
+    matV[6] = -fy;
+    matV[10] = -fz;
+    matV[14] = fx * px + fy * py + fz * pz;
+    matV[3] = 0;
+    matV[7] = 0;
+    matV[11] = 0;
+    matV[15] = 1;
+
+    for (let c = 0; c < 4; c++) {
+      for (let r = 0; r < 4; r++) {
+        let sum = 0;
+        for (let k = 0; k < 4; k++) {
+          sum += matP[k * 4 + r] * matV[c * 4 + k];
+        }
+        matVP[c * 4 + r] = sum;
+      }
+    }
+  }
+
+  function raycastSand(clientX, clientY) {
+    const nx = (clientX / innerWidth) * 2 - 1;
+    const ny = 1 - (clientY / innerHeight) * 2;
+    const dx =
+      camBasis.fwd[0]
+      + camBasis.right[0] * nx * camBasis.aspect * camBasis.tanHalf
+      + camBasis.up[0] * ny * camBasis.tanHalf;
+    const dy = camBasis.fwd[1] + camBasis.up[1] * ny * camBasis.tanHalf;
+    const dz =
+      camBasis.fwd[2]
+      + camBasis.right[2] * nx * camBasis.aspect * camBasis.tanHalf
+      + camBasis.up[2] * ny * camBasis.tanHalf;
+    const l = Math.hypot(dx, dy, dz) || 1;
+    const rx = dx / l;
+    const ry = dy / l;
+    const rz = dz / l;
+
+    let t = 0.25;
+    let prevT = 0;
+    for (let i = 0; i < 42; i++) {
+      const wx = camBasis.pos[0] + rx * t;
+      const wy = camBasis.pos[1] + ry * t;
+      const wz = camBasis.pos[2] + rz * t;
+      const h = sampleLandCPU(wx, wz);
+      if (wy <= h) {
+        let lo = prevT;
+        let hi = t;
+        for (let b = 0; b < 6; b++) {
+          const mid = 0.5 * (lo + hi);
+          const mx = camBasis.pos[0] + rx * mid;
+          const my = camBasis.pos[1] + ry * mid;
+          const mz = camBasis.pos[2] + rz * mid;
+          if (my <= sampleLandCPU(mx, mz)) {
+            hi = mid;
+          } else {
+            lo = mid;
+          }
+        }
+        const hitX = camBasis.pos[0] + rx * hi;
+        const hitZ = camBasis.pos[2] + rz * hi;
+        if (Math.hypot(hitX - state.footOriginX, hitZ - state.footOriginZ) < PATCH * 0.44) {
+          return [hitX, hitZ];
+        }
+        return null;
+      }
+      prevT = t;
+      t += Math.max(0.25, (wy - h) * 0.45);
+      if (t > 24) {
+        break;
+      }
+    }
+    return null;
+  }
+
+  let actx = null;
+  let windGain = null;
+  let windFilter = null;
+  let hissGain = null;
+  let singOsc1 = null;
+  let singOsc2 = null;
+  let singGain = null;
+
+  function initAudio() {
+    if (actx) {
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) {
+      return;
+    }
+    actx = new AC();
+    const buf = actx.createBuffer(1, actx.sampleRate * 3, actx.sampleRate);
+    const d = buf.getChannelData(0);
+    let b0 = 0;
+    let b1 = 0;
+    let b2 = 0;
+    for (let i = 0; i < d.length; i++) {
+      const w = Math.random() * 2 - 1;
+      b0 = 0.996 * b0 + w * 0.032;
+      b1 = 0.982 * b1 + w * 0.036;
+      b2 = 0.94 * b2 + w * 0.052;
+      d[i] = (b0 + b1 + b2 + w * 0.025) * 0.34;
+    }
+
+    const windSrc = actx.createBufferSource();
+    windSrc.buffer = buf;
+    windSrc.loop = true;
+    windFilter = actx.createBiquadFilter();
+    windFilter.type = "bandpass";
+    windFilter.frequency.value = 320;
+    windFilter.Q.value = 1.4;
+    windGain = actx.createGain();
+    windGain.gain.value = 0;
+    windSrc.connect(windFilter);
+    windFilter.connect(windGain);
+    windGain.connect(actx.destination);
+    windSrc.start();
+
+    const hissSrc = actx.createBufferSource();
+    hissSrc.buffer = buf;
+    hissSrc.loop = true;
+    const hp = actx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 2600;
+    hissGain = actx.createGain();
+    hissGain.gain.value = 0;
+    hissSrc.connect(hp);
+    hp.connect(hissGain);
+    hissGain.connect(actx.destination);
+    hissSrc.start();
+
+    singOsc1 = actx.createOscillator();
+    singOsc2 = actx.createOscillator();
+    singOsc1.type = "sine";
+    singOsc2.type = "triangle";
+    singOsc1.frequency.value = state.singFreq;
+    singOsc2.frequency.value = state.singFreq * 1.995;
+    const singLp = actx.createBiquadFilter();
+    singLp.type = "lowpass";
+    singLp.frequency.value = 240;
+    singGain = actx.createGain();
+    singGain.gain.value = 0;
+    singOsc1.connect(singLp);
+    singOsc2.connect(singLp);
+    singLp.connect(singGain);
+    singGain.connect(actx.destination);
+    singOsc1.start();
+    singOsc2.start();
+  }
+
+  function playSandCrunch(gain = 0.06) {
+    if (!state.snd || !actx || actx.state !== "running") {
+      return;
+    }
+    const len = Math.floor(actx.sampleRate * 0.11);
+    const buf = actx.createBuffer(1, len, actx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (actx.sampleRate * 0.032));
+    }
+    const src = actx.createBufferSource();
+    src.buffer = buf;
+    const bp = actx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 900 + Math.random() * 500;
+    bp.Q.value = 0.9;
+    const g = actx.createGain();
+    g.gain.setValueAtTime(gain, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.0005, actx.currentTime + 0.1);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(actx.destination);
+    src.start();
+  }
+
+  function playThunder(distM) {
+    if (!state.snd || !actx || actx.state !== "running") {
+      return;
+    }
+    const t0 = actx.currentTime + distM / 343;
+    const len = Math.floor(actx.sampleRate * 2.5);
+    const buf = actx.createBuffer(1, len, actx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (actx.sampleRate * 0.85));
+    }
+    const src = actx.createBufferSource();
+    src.buffer = buf;
+    const lp = actx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = clamp(185 - distM * 0.04, 60, 160);
+    const g = actx.createGain();
+    g.gain.setValueAtTime(0.36, t0);
+    g.gain.exponentialRampToValueAtTime(0.001, t0 + 2.4);
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(actx.destination);
+    src.start(t0);
+  }
+
+  const uiEl = $("ui");
+  const helpEl = $("help");
+  const autoBtn = $("autohide");
+  let hideTimer = null;
+
+  function scheduleHide() {
+    clearTimeout(hideTimer);
+    if (!state.autoHide) {
+      return;
+    }
+    hideTimer = setTimeout(() => {
+      if (state.autoHide) {
+        uiEl.classList.add("ui-hidden");
+        helpEl.classList.add("ui-hidden");
+      }
+    }, 3000);
+  }
+
+  function wakeUI() {
+    uiEl.classList.remove("ui-hidden");
+    helpEl.classList.remove("ui-hidden");
+    scheduleHide();
+  }
+
+  ["pointerdown", "touchstart", "pointermove", "wheel", "keydown"].forEach(ev => {
+    addEventListener(ev, wakeUI, { passive: true });
+  });
+  uiEl.addEventListener("input", wakeUI);
+
+  autoBtn.onclick = () => {
+    state.autoHide = !state.autoHide;
+    autoBtn.textContent = state.autoHide ? "Auto Hide: On" : "Auto Hide: Off";
+    autoBtn.classList.toggle("active", state.autoHide);
+    if (state.autoHide) {
+      scheduleHide();
+    } else {
+      clearTimeout(hideTimer);
+      uiEl.classList.remove("ui-hidden");
+      helpEl.classList.remove("ui-hidden");
+    }
+  };
+  scheduleHide();
+
+  const keys = {};
+  let dragMode = null;
+  let lastPtr = null;
+  let downPtr = null;
+  let movedDist = 0;
+
+  canvas.addEventListener("pointerdown", e => {
+    dragMode = e.button === 2 || e.altKey ? "dig" : "look";
+    lastPtr = [e.clientX, e.clientY];
+    downPtr = [e.clientX, e.clientY];
+    movedDist = 0;
+    if (dragMode === "dig") {
+      const hit = raycastSand(e.clientX, e.clientY);
+      if (hit) {
+        pushStamp(hit[0], hit[1], 0.42, 0.14, 0, 1.0, 0.48);
+        playSandCrunch(0.08);
+      }
+    }
+    canvas.setPointerCapture(e.pointerId);
+  });
+
+  canvas.addEventListener("pointermove", e => {
+    if (!dragMode) {
+      return;
+    }
+    const dx = e.clientX - lastPtr[0];
+    const dy = e.clientY - lastPtr[1];
+    movedDist += Math.hypot(dx, dy);
+    if (dragMode === "dig") {
+      const hit = raycastSand(e.clientX, e.clientY);
+      if (hit) {
+        pushStamp(hit[0], hit[1], 0.34, 0.08, 0, 1.0, 0.44);
+      }
+    } else {
+      state.yaw += dx * 0.004;
+      state.pitch = clamp(state.pitch + dy * 0.004, -1.42, 1.42);
+    }
+    lastPtr = [e.clientX, e.clientY];
+  });
+
+  canvas.addEventListener("pointerup", e => {
+    if (dragMode === "look" && movedDist < 6 && downPtr) {
+      const hit = raycastSand(e.clientX, e.clientY);
+      if (hit) {
+        pushStamp(hit[0], hit[1], 0.46, 0.16, 0, 1.0, 0.5);
+        playSandCrunch(0.075);
+      }
+    }
+    dragMode = null;
+    downPtr = null;
+  });
+
+  canvas.addEventListener("pointercancel", () => {
+    dragMode = null;
+    downPtr = null;
+  });
+
+  canvas.addEventListener("contextmenu", e => e.preventDefault());
+
+  canvas.addEventListener(
+    "wheel",
+    e => {
+      state.eyeH = clamp(state.eyeH * Math.exp(e.deltaY * 0.001), 1.4, 75);
+    },
+    { passive: true }
+  );
+
+  addEventListener("keydown", e => {
+    keys[e.code] = true;
+    if (e.code === "Space") {
+      e.preventDefault();
+      state.paused = !state.paused;
+    }
+  });
+  addEventListener("keyup", e => (keys[e.code] = false));
+  addEventListener("blur", () => Object.keys(keys).forEach(k => (keys[k] = false)));
+
+  document.querySelectorAll("[data-h]").forEach(b => {
+    b.onclick = () => {
+      const h = +b.dataset.h;
+      $("hour").value = h;
+      setHour(h);
+      alignCamToLight();
+    };
+  });
+
+  $("hour").oninput = e => setHour(+e.target.value);
+  $("wind").oninput = e => {
+    state.wind = +e.target.value;
+    updatePhysicsAndChemistry(false);
+  };
+  $("grain").oninput = e => {
+    state.grainUm = +e.target.value;
+    updatePhysicsAndChemistry(true);
+  };
+  $("iron").oninput = e => {
+    state.ironPct = +e.target.value;
+    updatePhysicsAndChemistry(false);
+  };
+  $("moist").oninput = e => {
+    state.moisture = +e.target.value;
+    updatePhysicsAndChemistry(true);
+  };
+  $("haboob").onchange = e => {
+    state.haboob = e.target.checked;
+    state.wind = state.haboob ? 20.0 : 9.5;
+    $("wind").value = state.wind;
+    updatePhysicsAndChemistry(false);
+  };
+  $("walk").onchange = e => (state.autoWalk = e.target.checked);
+  $("pol").onchange = e => (state.pol = e.target.checked);
+  $("mirage").onchange = e => (state.mirage = e.target.checked);
+  $("bio").onchange = e => {
+    state.bio = e.target.checked;
+    updatePhysicsAndChemistry(false);
+  };
+  $("snd").onchange = e => {
+    state.snd = e.target.checked;
+    if (state.snd) {
+      initAudio();
+      actx && actx.resume();
+    } else if (actx && windGain && hissGain && singGain) {
+      windGain.gain.setTargetAtTime(0, actx.currentTime, 0.1);
+      hissGain.gain.setTargetAtTime(0, actx.currentTime, 0.1);
+      singGain.gain.setTargetAtTime(0, actx.currentTime, 0.1);
+    }
+  };
+
+  function resetAll() {
+    state.hour = 16.6;
+    state.wind = 9.5;
+    state.grainUm = 240;
+    state.ironPct = 2.8;
+    state.moisture = 0.04;
+    state.haboob = false;
+    state.haboobAmt = 0;
+    state.autoWalk = false;
+    state.pol = false;
+    state.mirage = true;
+    state.bio = true;
+    state.paused = false;
+    state.flash = 0;
+    state.eyeH = 1.85;
+    state.pitch = -0.08;
+    state.strideAccum = 0;
+    stampQueue.length = 0;
+
+    $("hour").value = 16.6;
+    $("wind").value = 9.5;
+    $("grain").value = 240;
+    $("iron").value = 2.8;
+    $("moist").value = 0.04;
+    $("haboob").checked = false;
+    $("walk").checked = false;
+    $("pol").checked = false;
+    $("mirage").checked = true;
+    $("bio").checked = true;
+
+    setHour(state.hour);
+    updatePhysicsAndChemistry(true);
+    state.posX = ((startPeakIndex % TILE_N) + 0.5) * (TILE_SIZE / TILE_N);
+    state.posZ = (Math.floor(startPeakIndex / TILE_N) + 0.5) * (TILE_SIZE / TILE_N);
+    state.footOriginX = Math.round(state.posX / TEXEL_M) * TEXEL_M;
+    state.footOriginZ = Math.round(state.posZ / TEXEL_M) * TEXEL_M;
+    state.camY = sampleLandCPU(state.posX, state.posZ) + state.eyeH;
+    alignCamToLight();
+    clearFootprints();
+  }
+  $("reset").onclick = resetAll;
+  resetAll();
+
+  function setCommonUniforms(u) {
+    gl.uniform3fv(u.uSun, state.sun);
+    gl.uniform3fv(u.uMoon, state.moon);
+    gl.uniform3fv(u.uCamPos, camBasis.pos);
+    gl.uniform3fv(u.uAlbedoLight, state.albedoLight);
+    gl.uniform3fv(u.uAlbedoDark, state.albedoDark);
+    gl.uniform3fv(u.uDustTint, state.dustTint);
+    gl.uniform1f(u.uTime, state.time);
+    gl.uniform1f(u.uHaboob, state.haboobAmt);
+    gl.uniform1f(u.uFlash, state.flash);
+    gl.uniform1f(u.uFlux, state.fluxNorm);
+    gl.uniform1f(u.uTurb, state.turb);
+    gl.uniform1f(u.uPolarize, state.pol ? 1 : 0);
+    gl.uniform1f(u.uMirageOn, state.mirage ? 1 : 0);
+    gl.uniform1f(u.uMirageStr, state.mirageStr);
+    gl.uniform1f(u.uBioOn, state.bio ? 1 : 0);
+    gl.uniform1f(u.uMoisture, state.moisture);
+    gl.uniform1f(u.uWind, state.wind + state.haboobAmt * 9.0);
+    gl.uniform1f(u.uSunFlat, state.sunFlat);
+    gl.uniform2f(u.uWindDir, Math.cos(state.windAngle), Math.sin(state.windAngle));
+  }
+
+  let lastT = performance.now();
+  let accum = 0;
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min((now - lastT) / 1000, 0.05);
+    lastT = now;
+
+    if (!state.paused) {
+      state.time += dt;
+      state.drift += dt * (state.wind + state.haboobAmt * 9.0) * 0.36;
+      accum += dt;
+    }
+
+    const prevHab = state.haboobAmt;
+    state.haboobAmt += ((state.haboob ? 1 : 0) - state.haboobAmt) * Math.min(dt * 0.65, 1);
+    if (!state.haboob && state.haboobAmt < 0.004) {
+      state.haboobAmt = 0;
+    }
+    if (Math.abs(state.haboobAmt - prevHab) > 0.002) {
+      updatePhysicsAndChemistry(false);
+    }
+
+    state.flash *= Math.exp(-10 * dt);
+    if (state.haboob && !state.paused && Math.random() < dt * (0.08 + 0.012 * state.eFieldKv)) {
+      state.flash = 0.85;
+      playThunder(450 + Math.random() * 1900);
+    }
+
+    const fwdIn = (keys.KeyW || keys.ArrowUp || state.autoWalk ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+    const sideIn = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+    if ((fwdIn !== 0 || sideIn !== 0) && !state.paused) {
+      const running = !!keys.ShiftLeft || !!keys.ShiftRight;
+      const speed = (running ? 13.5 : 3.8) * (1 + Math.max(0, state.eyeH - 2) * 0.06);
+      const moveX = (-Math.sin(state.yaw) * fwdIn + Math.cos(state.yaw) * sideIn) * speed * dt;
+      const moveZ = (-Math.cos(state.yaw) * fwdIn - Math.sin(state.yaw) * sideIn) * speed * dt;
+      state.posX += moveX;
+      state.posZ += moveZ;
+
+      if (state.eyeH < 4.5) {
+        const stepDist = Math.hypot(moveX, moveZ);
+        state.strideAccum += stepDist;
+        const strideLen = running ? 1.15 : 0.78;
+        if (state.strideAccum >= strideLen) {
+          state.strideAccum -= strideLen;
+          state.stepSide = -state.stepSide;
+          const moveAng = Math.atan2(moveZ, moveX);
+          const offX = -Math.sin(moveAng) * 0.22 * state.stepSide;
+          const offZ = Math.cos(moveAng) * 0.22 * state.stepSide;
+          pushStamp(
+            state.posX + offX - Math.cos(moveAng) * 0.25,
+            state.posZ + offZ - Math.sin(moveAng) * 0.25,
+            0.16,
+            0.095,
+            moveAng,
+            1.75,
+            0.46
+          );
+          playSandCrunch(running ? 0.075 : 0.045);
+        }
+      }
+    }
+
+    const groundY = sampleLandCPU(state.posX, state.posZ);
+    state.camY += (groundY + state.eyeH - state.camY) * Math.min(dt * 8.5, 1);
+    updateCamera();
+
+    let steps = 0;
+    while (accum >= 1 / 60 && steps < 2) {
+      accum -= 1 / 60;
+      steps++;
+      stepFootprints();
+    }
+    if (accum > 0.05) {
+      accum = 0;
+    }
+
+    if (state.snd && actx && windGain && hissGain && singGain) {
+      const effW = state.wind + state.haboobAmt * 9.0;
+      windGain.gain.setTargetAtTime(clamp(0.02 + effW * 0.011 + state.haboobAmt * 0.12, 0.02, 0.34), actx.currentTime, 0.15);
+      windFilter.frequency.setTargetAtTime(220 + effW * 26, actx.currentTime, 0.12);
+      hissGain.gain.setTargetAtTime(clamp(state.fluxNorm * 0.11 + state.haboobAmt * 0.08, 0, 0.2), actx.currentTime, 0.15);
+      const singLevel = clamp((state.uStar - state.uStarT) * 0.16, 0, 0.055) * (1 - 0.85 * state.moisture);
+      singGain.gain.setTargetAtTime(singLevel, actx.currentTime, 0.25);
+      singOsc1.frequency.setTargetAtTime(state.singFreq, actx.currentTime, 0.2);
+      singOsc2.frequency.setTargetAtTime(state.singFreq * 1.995, actx.currentTime, 0.2);
+    }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFBO.fb);
+    gl.viewport(0, 0, sceneFBO.w, sceneFBO.h);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    gl.disable(gl.DEPTH_TEST);
+    gl.depthMask(false);
+    gl.disable(gl.CULL_FACE);
+    gl.disable(gl.BLEND);
+    gl.useProgram(pSky.p);
+    setCommonUniforms(pSky.u);
+    gl.uniform3fv(pSky.u.uFwd, camBasis.fwd);
+    gl.uniform3fv(pSky.u.uRight, camBasis.right);
+    gl.uniform3fv(pSky.u.uUp, camBasis.up);
+    gl.uniform1f(pSky.u.uTanHalf, camBasis.tanHalf);
+    gl.uniform1f(pSky.u.uAspect, camBasis.aspect);
+    gl.bindVertexArray(fsqVAO);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(true);
+    gl.disable(gl.CULL_FACE);
+    gl.useProgram(pSand.p);
+    setCommonUniforms(pSand.u);
+    gl.uniformMatrix4fv(pSand.u.uVP, false, matVP);
+    gl.uniform2f(pSand.u.uCenter, state.posX, state.posZ);
+    gl.uniform2f(pSand.u.uFootOrigin, state.footOriginX, state.footOriginZ);
+    gl.uniform1f(pSand.u.uDrift, state.drift);
+    gl.uniform1f(pSand.u.uRippleK, 6.2831853 / state.rippleLambda);
+    gl.uniform1f(pSand.u.uRoughSig, state.roughSig);
+    gl.uniform1f(pSand.u.uGrainScale, 240 / state.grainUm);
+    gl.uniform1f(pSand.u.uCrustStr, state.crustStr);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, duneTex);
+    gl.uniform1i(pSand.u.uDune, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, footA.tex);
+    gl.uniform1i(pSand.u.uFoot, 1);
+    gl.bindVertexArray(sandMesh.vao);
+    gl.drawElements(gl.TRIANGLES, sandMesh.count, gl.UNSIGNED_INT, 0);
+
+    const ptScale = viewH / (2 * camBasis.tanHalf);
+    const activeSalt = Math.floor(SALT_N * Math.sqrt(clamp(state.fluxNorm + state.haboobAmt * 0.4, 0, 1)));
+    if (activeSalt > 0) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.useProgram(pSalt.p);
+      setCommonUniforms(pSalt.u);
+      gl.uniformMatrix4fv(pSalt.u.uVP, false, matVP);
+      gl.uniform2f(pSalt.u.uCenter, state.posX, state.posZ);
+      gl.uniform1f(pSalt.u.uDrift, state.drift);
+      gl.uniform1f(pSalt.u.uScale, ptScale);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, duneTex);
+      gl.uniform1i(pSalt.u.uDune, 0);
+      gl.bindVertexArray(saltMesh.vao);
+      gl.drawArrays(gl.POINTS, 0, activeSalt);
+    }
+
+    const activeDust = Math.floor(DUST_N * clamp(state.fluxNorm * 0.8 + state.haboobAmt, 0, 1));
+    if (activeDust > 0) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.useProgram(pDust.p);
+      setCommonUniforms(pDust.u);
+      gl.uniformMatrix4fv(pDust.u.uVP, false, matVP);
+      gl.uniform2f(pDust.u.uCenter, state.posX, state.posZ);
+      gl.uniform1f(pDust.u.uDrift, state.drift);
+      gl.uniform1f(pDust.u.uScale, ptScale);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, duneTex);
+      gl.uniform1i(pDust.u.uDune, 0);
+      gl.bindVertexArray(dustMesh.vao);
+      gl.drawArrays(gl.POINTS, 0, activeDust);
+    }
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+
+    gl.disable(gl.DEPTH_TEST);
+    gl.bindVertexArray(fsqVAO);
+
+    gl.useProgram(pBDown.p);
+    gl.uniform1i(pBDown.u.uTex, 0);
+    for (let i = 0; i < BLV; i++) {
+      const src = i === 0 ? sceneFBO : bloomD[i - 1];
+      const dst = bloomD[i];
+      gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fb);
+      gl.viewport(0, 0, dst.w, dst.h);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, src.tex);
+      gl.uniform2f(pBDown.u.uTs, 1 / src.w, 1 / src.h);
+      gl.uniform1f(pBDown.u.uFirst, i === 0 ? 1 : 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    gl.useProgram(pBUp.p);
+    gl.uniform1i(pBUp.u.uLow, 0);
+    gl.uniform1i(pBUp.u.uHigh, 1);
+    for (let i = BLV - 2; i >= 0; i--) {
+      const low = i === BLV - 2 ? bloomD[BLV - 1] : bloomU[i + 1];
+      const high = bloomD[i];
+      const dst = bloomU[i];
+      gl.bindFramebuffer(gl.FRAMEBUFFER, dst.fb);
+      gl.viewport(0, 0, dst.w, dst.h);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, low.tex);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, high.tex);
+      gl.uniform2f(pBUp.u.uTs, 1 / low.w, 1 / low.h);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, viewW, viewH);
+    gl.useProgram(pComp.p);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, sceneFBO.tex);
+    gl.uniform1i(pComp.u.uScene, 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, bloomU[0].tex);
+    gl.uniform1i(pComp.u.uBloomTex, 1);
+    const exposure = lerp(1.95, 0.84, smoothstep(-0.1, 0.22, state.sun[1]));
+    gl.uniform1f(pComp.u.uExp, exposure);
+    gl.uniform1f(pComp.u.uBloom, 0.20);
+    gl.uniform1f(pComp.u.uTime, state.time);
+    gl.uniform1f(pComp.u.uShimmer, state.mirage ? state.mirageStr : 0);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
